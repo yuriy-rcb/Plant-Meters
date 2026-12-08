@@ -9,6 +9,7 @@
   Reads the public-view Google Sheet "RCB Efficiency Leaderboard" through the gviz JSONP endpoint
   (tabs Board, People, Hourly; row 1 = headers) and re-polls every 5 minutes.
   The sheet is refreshed every 2 hours by refresh.py + the Google Sheets connector (see RUNBOOK.md).
+  PTO (option F, Yuriy 12/8): People columns pto_today / pto_thru / pto_next_type / pto_next_start / pto_next_end (blank = no PTO).
   URL options: ?fx=trash|ice|fire (last-place effect, default trash) · ?tv=1 hides the hour slider · ?sheet=<id> · ?base=<gviz base for testing>
 -->
 <style>
@@ -153,6 +154,33 @@
   @keyframes lbTwinkle { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
   @keyframes lbZzz { 0% { transform: translate(0,0) scale(.6) rotate(-8deg); opacity: 0 } 15% { opacity: .95 } 100% { transform: translate(-14px,-52px) scale(1.25) rotate(8deg); opacity: 0 } }
   @keyframes lbGrave { 0%, 45% { transform: translateY(110%) rotate(0deg); opacity: 0 } 52% { transform: translateY(-6%) rotate(-4deg); opacity: 1 } 56% { transform: translateY(0) rotate(3deg); opacity: 1 } 60% { transform: translateY(0) rotate(-1deg); opacity: 1 } 84% { transform: translateY(0) rotate(0deg); opacity: 1 } 92%, 100% { transform: translateY(110%) rotate(0deg); opacity: 0 } }
+
+  /* ---- PTO (option F: minimal / pro). Everything here only applies to PTO tiles / pills. ---- */
+  .tile.ptotile { display: flex; flex-direction: column; }
+  .tile.ptotile.ptoA { background: #e3f5e8; border-color: #a7dcb6; }
+  .tile.ptotile.ptoP { background: #fff6d6; border-color: #f1dd8a; }
+  .tile.ptotile .nm { color: #1a2332; }
+  .tile.ptotile .dp { color: #5b6b7c; }
+  .tile.ptotile .ptoam { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; overflow: visible; }
+  .ptoico { width: 30px; height: 30px; flex: none; overflow: visible; }
+  .ptoico .halo { transform-origin: 48px 48px; animation: ptoPulse 2.2s ease-in-out infinite; }
+  .ptoico .spin { transform-origin: 48px 48px; animation: ptoSpin 1.4s linear infinite; }
+  @keyframes ptoPulse { 0%, 100% { transform: scale(1); opacity: .45 } 50% { transform: scale(1.16); opacity: .08 } }
+  @keyframes ptoSpin { to { transform: rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { .ptoico .halo, .ptoico .spin { animation: none; } }
+  .ptotag { font-size: 1rem; font-weight: 750; letter-spacing: .01em; white-space: nowrap; }
+  .ptotag.ta { color: #14532d; } .ptotag.tp { color: #854d0e; }
+  .ptotag .thru { font-weight: 600; }
+  .ptopill { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .7rem; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+  .ptopill .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .ptopill .dot.pa { background: #16a34a; } .ptopill .dot.pp { background: #e0a100; }
+  .ptopill .calg { flex: none; }
+  .hero .ptopill { color: inherit; margin-right: 8px; vertical-align: baseline; }
+  .tile .am.haspill { white-space: normal; overflow: visible; line-height: 1.35; }
+  .tile .am .ln2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* off-clock tiles with an upcoming pill keep the gray look and the ZZZ, but the pill itself stays in color */
+  .tile.asleep.haspto { filter: none; opacity: 1; }
+  .tile.asleep.haspto > .top, .tile.asleep.haspto > .dp, .tile.asleep.haspto > .mrow, .tile.asleep.haspto .ln2, .tile.asleep.haspto > .zzz { filter: grayscale(1); opacity: .55; }
 </style>
 </head>
 <body>
@@ -240,8 +268,10 @@
     t.Hourly.forEach(function (r) {
       if (!r.name) return;
       var p = info[r.name] || {};
+      var pt = null, po = String(p.pto_today || "").trim(), pn = String(p.pto_next_type || "").trim();
+      if (po || pn) pt = { out: po, thru: String(p.pto_thru || "").trim(), nt: pn, ns: String(p.pto_next_start || "").trim(), ne: String(p.pto_next_end || "").trim() };
       people.push({ n: String(r.name), s: num(r.shift), d: p.dept || "", f: p.flag || "",
-        m: list(r.produced), x: list(r.expected), t: list(r.status), u: list(r.backfilled), c: list(r.credit) });
+        m: list(r.produced), x: list(r.expected), t: list(r.status), u: list(r.backfilled), c: list(r.credit), pto: pt });
     });
     DATA = { meta: meta, T: hours, P: people };
     clearError();
@@ -337,6 +367,23 @@
       '<span style="position:absolute;left:-10px;right:-10px;bottom:0;height:12px;border-radius:50% 50% 0 0;background:linear-gradient(180deg, #5a4632, #3a2c1f)"></span></span>';
   }
 
+
+  // ---------- PTO (option F) ----------
+  var CAL = '<svg class="calg" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="1.5" y="3" width="13" height="11.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1.5 6.5h13" stroke="currentColor" stroke-width="1.6"/><path d="M5 1.5v3M11 1.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  var ICO_APTO = '<svg class="ptoico" viewBox="0 0 96 96" aria-hidden="true"><circle class="halo" cx="48" cy="48" r="40" fill="#16A34A"/><circle cx="48" cy="48" r="38" fill="#16A34A" stroke="#14532D" stroke-width="3"/><path d="M28 50L42 64L68 34" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICO_PPTO = '<svg class="ptoico" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="38" fill="none" stroke="#E8A317" stroke-width="9"/><g class="spin"><circle cx="48" cy="48" r="38" fill="none" stroke="#9A3412" stroke-width="9" stroke-linecap="butt" stroke-dasharray="66 173" transform="rotate(-90 48 48)"/></g><circle cx="48" cy="48" r="8" fill="#D97706"/></svg>';
+  function ptoOut(s) { return !!(s.p.pto && s.p.pto.out); }
+  function ptoKind(t) { return t === "APTO" ? "pa" : "pp"; }
+  function ptoPill(o) {
+    if (!o || !o.nt) return "";
+    var k = ptoKind(o.nt);
+    return '<span class="ptopill ' + k + '"><i class="dot ' + k + '"></i>' + CAL + "<span>" + esc(o.nt + " " + o.ns + (o.ne && o.ne !== o.ns ? "\u2013" + o.ne : "")) + "</span></span>";
+  }
+  function ptoTag(o) {
+    var k = o.out === "APTO" ? "ta" : "tp";
+    return '<span class="ptotag ' + k + '">' + esc(o.out) + (o.thru ? ' <span class="thru">\u00b7 thru ' + esc(o.thru) + "</span>" : "") + "</span>";
+  }
+
   function hero(s, kind, rank, final) {
     var cls = "hero " + kind + (kind === "bottom" ? " " + FX : "");
     var nameStyle = "";
@@ -346,12 +393,13 @@
     return '<div class="' + cls + '">' + fx +
       '<div class="who"><div class="kick">#' + rank + (kind === "top" ? " TOP PERFORMER" : " MOST ROOM TO GROW") + (final ? " \u00b7 FINAL" : "") + "</div>" +
       '<div class="name">' + (kind === "bottom" && FX === "fire" ? fireFx() : "") + '<span class="' + (isGold(s, false) && kind === "top" ? "goldname" : "") + '" style="position:relative;' + nameStyle + '">' + (isGold(s, false) ? '<span class="crown">\uD83D\uDC51</span>' : "") + esc(s.p.n) + "</span></div>" +
-      '<div class="desc">' + esc(s.p.d) + (extra(s) ? " \u00b7 " + esc(extra(s)) : "") + "</div></div>" +
+      '<div class="desc">' + (ptoOut(s) ? "" : ptoPill(s.p.pto)) + esc(s.p.d) + (extra(s) ? " \u00b7 " + esc(extra(s)) : "") + "</div></div>" +
       meter(s, 26, false) +
       '<div class="num"><div class="big' + (isGold(s, false) ? " goldpct" : "") + '">' + s.pct.toFixed(1) + '%</div><div class="amt">' + amt(s) + "</div></div></div>";
   }
   function tile(s, rank, asleep) {
-    var g = isGold(s, asleep);
+    var po = asleep && ptoOut(s);                 // out today on PTO: F tile, unranked, not grayed
+    var g = po ? false : isGold(s, asleep);
     var goldOff = asleep && g;
     var z = (asleep && !g) ? '<span class="zzz">' + ["Z", "z", "z"].map(function (c, k) { return '<span style="right:' + (4 + k * 10) + "px;font-size:" + (18 - k * 4) + "px;animation-delay:" + k + 's">' + c + "</span>"; }).join("") + "</span>" : "";
     var nm = (goldOff ? '<span class="crown">\uD83D\uDC51</span>' : "") + esc(s.p.n);
@@ -360,11 +408,18 @@
     var cap = goldOff ? "Shift done \u2713 \u00b7 " + amt(s)
       : (asleep ? "Off the clock \u00b7 last " + s.pct.toFixed(0) + "% \u00b7 " + amt(s)
       : amt(s) + (s.unl ? " \u00b7 backfilled " + s.unl + "m" : ""));
-    return '<div class="tile' + (asleep && !g ? " asleep" : "") + (g ? " goldtile" : "") + (goldOff ? " gold-done" : "") + '">' + z +
+    if (po) {
+      var pk = s.p.pto.out === "APTO" ? "ptoA" : "ptoP";
+      return '<div class="tile ptotile ' + pk + '"><div class="top"><span class="rk"></span><span class="nm">' + esc(s.p.n) + "</span></div>" +
+        '<div class="dp">' + esc(s.p.d) + (s.p.f && s.p.d.indexOf(s.p.f) !== 0 ? " \u00b7 " + esc(s.p.f) : "") + "</div>" +
+        '<div class="am ptoam">' + (s.p.pto.out === "APTO" ? ICO_APTO : ICO_PPTO) + ptoTag(s.p.pto) + "</div></div>";
+    }
+    var pill = ptoPill(s.p.pto);                  // upcoming PTO: pill just above the bottom line
+    return '<div class="tile' + (asleep && !g ? " asleep" : "") + (g ? " goldtile" : "") + (goldOff ? " gold-done" : "") + (pill ? " haspto" : "") + '">' + z +
       '<div class="top"><span class="rk">' + rank + '</span><span class="nm' + (goldOff ? " goldname" : "") + '">' + nm + "</span>" + pc + "</div>" +
       '<div class="dp">' + esc(s.p.d) + (s.p.f && s.p.d.indexOf(s.p.f) !== 0 ? " \u00b7 " + esc(s.p.f) : "") + "</div>" +
       '<div class="mrow">' + meter(s, g ? 14 : 8, asleep && !g) + "</div>" +
-      '<div class="am">' + cap + "</div></div>";
+      (pill ? '<div class="am haspill">' + pill + '<span class="ln2">' + cap + "</span></div>" : '<div class="am">' + cap + "</div>") + "</div>";
   }
 
   function render() {
@@ -376,9 +431,15 @@
     var by = function (a, b) { return b.pct - a.pct; };
     var active = scored.filter(function (s) { return s.p.t[h] === 1; }).sort(by);
     var sleeping = scored.filter(function (s) { return s.p.t[h] === 2; }).sort(by);
+    var ptoExtra = P.filter(function (p) { return p.pto && p.pto.out && !scored.some(function (s) { return s.p === p; }); }).map(sc);   // out today, no numbers
     var final = false;
-    if (!active.length) { active = sleeping; sleeping = []; final = true; }
-    var waiting = pool.filter(function (p) { return !(p.x[h] > 0); });
+    if (!active.length) {
+      active = sleeping.filter(function (s) { return !ptoOut(s); });
+      sleeping = sleeping.filter(ptoOut); final = true;
+    }
+    if (ptoExtra.length) sleeping = sleeping.concat(ptoExtra).sort(by);
+    var anyPtoOut = sleeping.some(ptoOut);
+    var waiting = pool.filter(function (p) { return !(p.x[h] > 0) && !(p.pto && p.pto.out); });
     MANY_GOLD = active.filter(function (s) { return s.pct >= 100; }).length > 4;
     document.body.classList.toggle("manygold", MANY_GOLD);
     var leader = active[0], last = active.length > 1 ? active[active.length - 1] : null, middle = active.length > 2 ? active.slice(1, -1) : [];
@@ -402,7 +463,7 @@
     if (leader) html += hero(leader, "top", 1, final);
     if (middle.length) html += '<div class="grid">' + middle.map(function (s, i) { return tile(s, i + 2, false); }).join("") + "</div>";
     if (last) html += hero(last, "bottom", active.length, final);
-    if (sleeping.length) html += '<div class="label" id="sleep-label">Off the clock (not in the live ranking): last reported efficiency \u00b7 100% Club stays gold</div><div class="grid" id="sleep-grid">' +
+    if (sleeping.length) html += '<div class="label" id="sleep-label">Off the clock (not in the live ranking): last reported efficiency \u00b7 100% Club stays gold' + (anyPtoOut ? " \u00b7 PTO = out today, not ranked" : "") + '</div><div class="grid" id="sleep-grid">' +
       sleeping.map(function (s, i) { return tile(s, active.length + i + 1, true); }).join("") + "</div>";
     if (waiting.length) html += '<div class="wait">Not scored yet: ' + waiting.map(function (p) { return esc(p.f === "Indirect" ? p.n + " (" + p.d + ")" : p.n); }).join(" \u00b7 ") + "</div>";
     if (!leader && !html) html = '<div class="wait">Nobody clocked in yet at this hour.</div>';
