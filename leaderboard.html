@@ -464,7 +464,7 @@
     if (middle.length) html += '<div class="grid">' + middle.map(function (s, i) { return tile(s, i + 2, false); }).join("") + "</div>";
     if (last) html += hero(last, "bottom", active.length, final);
     if (sleeping.length) html += '<div class="label" id="sleep-label">Off the clock (not in the live ranking): last reported efficiency \u00b7 100% Club stays gold' + (anyPtoOut ? " \u00b7 PTO = out today, not ranked" : "") + '</div><div class="grid" id="sleep-grid">' +
-      sleeping.map(function (s, i) { return tile(s, active.length + i + 1, true); }).join("") + "</div>";
+      sleeping.map(function (s, i) { return tile(s, active.length + sleeping.slice(0, i).filter(function (q) { return !ptoOut(q); }).length + 1, true); }).join("") + "</div>";
     if (waiting.length) html += '<div class="wait">Not scored yet: ' + waiting.map(function (p) { return esc(p.f === "Indirect" ? p.n + " (" + p.d + ")" : p.n); }).join(" \u00b7 ") + "</div>";
     if (!leader && !html) html = '<div class="wait">Nobody clocked in yet at this hour.</div>';
     document.getElementById("board").innerHTML = html;
